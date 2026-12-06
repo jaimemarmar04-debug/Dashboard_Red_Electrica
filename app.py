@@ -59,7 +59,8 @@ def load_state():
     now = pd.Timestamp.now(tz="UTC").floor("h")
     prices = db.read_prices(since=now - pd.Timedelta(days=95))
     fc = db.latest_forecast()
-    known_future = prices.loc[prices.index >= now, ["pvpc"]].rename(columns={"pvpc": "price"})
+    known_future = prices.loc[(prices.index >= now) & prices["pvpc"].notna(), ["pvpc"]] \
+        .rename(columns={"pvpc": "price"})
     known_future["kind"] = "oficial"
     fc_future = fc.loc[(fc.index >= now) & (~fc.index.isin(known_future.index)), ["pred"]] \
         .rename(columns={"pred": "price"})
@@ -150,8 +151,9 @@ def render_hero(_):
     ing, run = db.last_ingest(), db.latest_run()
     sim = ing and ing["source"] == "simulado"
     last_upd = pd.Timestamp(ing["run_at"]).tz_convert(TZ).strftime("%d/%m %H:%M") if ing else "nunca"
-    status = [html.Div([html.Span(className="dot sim" if sim else "dot"),
-                        "Datos simulados (API no disponible)" if sim else "Conectado a Red Eléctrica"]),
+    label = ("Iniciando: descargando datos…" if ing is None else
+             "Datos simulados (API no disponible)" if sim else "Conectado a Red Eléctrica")
+    status = [html.Div([html.Span(className="dot sim" if (sim or ing is None) else "dot"), label]),
               html.Div(["Actualizado ", html.B(last_upd)])]
     if run:
         status.append(html.Div(["Modelo entrenado ",
@@ -287,7 +289,7 @@ def render_model(_):
     x = bt.index.tz_convert(TZ)
     fig.add_trace(go.Scatter(x=x, y=kwh(bt["real"]), name="Real", line=dict(color=C["ink"], width=1.6)))
     fig.add_trace(go.Scatter(x=x, y=kwh(bt["pred"]), name="Modelo", line=dict(color=C["forecast"], width=1.6)))
-    fig.add_trace(go.Scatter(x=x, y=kwh(bt["baseline"]), name="Igual que hace 1 semana",
+    fig.add_trace(go.Scatter(x=x, y=kwh(bt["baseline"]), name="Hace 1 semana",
                              line=dict(color=C["muted"], width=1, dash="dot"), visible="legendonly"))
     fig.update_yaxes(tickformat=".2f")
     imp = json.loads(run["importances"])
@@ -308,7 +310,9 @@ def render_model(_):
                           hovertemplate="%{y}: +%{x:.4f} €/kWh de error<extra></extra>"))
     fi.update_layout(hovermode="closest")
     fi.update_xaxes(tickformat=".3f", title_text="Aumento del error (€/kWh)")
-    return base_layout(fig, 250), metrics, sub, base_layout(fi, 330)
+    fi = base_layout(fi, 330)
+    fi.update_layout(margin=dict(l=215))   # etiquetas largas sin recortar
+    return base_layout(fig, 250), metrics, sub, fi
 
 
 # ---------- arranque ----------

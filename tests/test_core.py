@@ -66,3 +66,25 @@ def test_simulado_no_pisa_datos_reales(tmp_db):
     db.upsert_prices(fake.iloc[3:].assign(pvpc=130.0), "REE")
     assert db.read_prices()["source"].iloc[3] == "REE"
     assert db.last_timestamp(source="REE") == idx[-1] + pd.Timedelta(hours=1)
+
+
+def test_cliente_ree_descarta_horas_sin_pvpc_y_combina_fronteras(monkeypatch):
+    """Mañana con mayorista publicado pero sin PVPC: esas horas no se guardan.
+    Y una hora repetida entre dos trozos conserva el valor no nulo de cada columna."""
+    from datetime import datetime
+    from src import ree_client
+    idx = pd.date_range("2026-12-06 22:00", periods=3, freq="1h", tz="UTC")
+    trozo1 = pd.DataFrame({"pvpc": [200.0, 210.0, np.nan], "spot": [90.0, np.nan, 95.0]}, index=idx)
+    trozo2 = pd.DataFrame({"pvpc": [np.nan, np.nan], "spot": [97.0, np.nan]}, index=idx[1:])
+    trozos = iter([trozo1, trozo2])
+
+    class Resp:
+        def raise_for_status(self): pass
+        def json(self): return {}
+
+    monkeypatch.setattr(ree_client.requests, "get", lambda *a, **k: Resp())
+    monkeypatch.setattr(ree_client, "_parse_response", lambda payload: next(trozos))
+    monkeypatch.setattr(ree_client.config, "REE_CHUNK_DAYS", 1)
+    out = ree_client.fetch_prices(datetime(2026, 12, 6), datetime(2026, 12, 8))
+    assert list(out.index) == list(idx[:2])
+    assert out.loc[idx[1], "pvpc"] == 210.0 and out.loc[idx[1], "spot"] == 97.0

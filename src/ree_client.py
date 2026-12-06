@@ -49,5 +49,9 @@ def fetch_prices(start: datetime, end: datetime) -> pd.DataFrame:
         out.append(_parse_response(r.json()))
         cursor = chunk_end
     df = pd.concat(out)
-    df = df[~df.index.duplicated(keep="last")].sort_index()
-    return df.dropna(how="all")
+    # Las horas frontera entre trozos llegan dos veces: se combinan quedándose con el
+    # último valor no nulo de cada columna.
+    df = df.groupby(level=0).last().sort_index()
+    # REE publica el mayorista del día siguiente hacia las 13:00 y el PVPC por la tarde.
+    # Una hora sin PVPC todavía no es un dato oficial: no se guarda (la cubre la previsión).
+    return df.dropna(subset=["pvpc"])

@@ -87,7 +87,7 @@ def train() -> dict:
 def forecast() -> pd.DataFrame:
     models = joblib.load(config.MODEL_PATH)
     offset = models.pop("cqr_offset", 0.0)
-    prices = db.read_prices()
+    prices = db.read_prices().dropna(subset=["pvpc"])   # se predice desde el último PVPC real
     feats = build_features(prices, extend_hours=config.FORECAST_HORIZON_H)
     future = feats[feats["y"].isna() & (feats.index > prices.index.max())]
     future = future.iloc[:config.FORECAST_HORIZON_H]

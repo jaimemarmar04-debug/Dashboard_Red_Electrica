@@ -18,7 +18,8 @@ python app.py                                         # http://127.0.0.1:8050
 ```
 
 La primera ejecución descarga unos 400 días de histórico y entrena el modelo en segundo plano
-(menos de un minuto); mientras tanto el dashboard muestra "Cargando datos…".
+(menos de un minuto en local, unos 3 minutos en el plan gratuito de Render); mientras tanto el
+dashboard muestra "Cargando datos…".
 A partir de ahí, mientras la app esté abierta, cada 15 minutos se consulta la API, se guardan los
 datos nuevos, se reentrena el modelo si tiene más de 24 h y se recalcula la previsión. El dashboard
 se refresca solo cada minuto.
